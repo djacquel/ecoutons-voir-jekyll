@@ -1,0 +1,1039 @@
+---
+permalink: /cwe.html
+layout: null
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Chaumont Waypoint Explorer (52000)</title>
+    
+    <!-- Tailwind CSS for clean, responsive UI overlays -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Leaflet.js CSS & JS via CDN -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    
+    <!-- Tone.js for procedural Web Audio chimes (no external audio URLs) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            overflow: hidden;
+            background-color: #0f172a;
+        }
+
+        /* Full-screen Map Container */
+        #map {
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* Custom User Pulsing Blue Dot Marker */
+        .user-marker-container {
+            position: relative;
+            width: 24px;
+            height: 24px;
+        }
+
+        .user-marker-dot {
+            position: absolute;
+            top: 4px;
+            left: 4px;
+            width: 16px;
+            height: 16px;
+            background-color: #2563eb;
+            border: 3px solid #ffffff;
+            border-radius: 50%;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+            z-index: 2;
+        }
+
+        .user-marker-dot.sim-mode {
+            background-color: #9333ea; /* Purple tint when simulated */
+        }
+
+        .user-marker-pulse {
+            position: absolute;
+            top: -8px;
+            left: -8px;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background-color: rgba(37, 99, 235, 0.35);
+            animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+            z-index: 1;
+        }
+
+        .user-marker-pulse.sim-mode {
+            background-color: rgba(147, 51, 234, 0.35);
+        }
+
+        @keyframes pulse-ring {
+            0% {
+                transform: scale(0.4);
+                opacity: 0.9;
+            }
+            80%, 100% {
+                transform: scale(1.4);
+                opacity: 0;
+            }
+        }
+
+        /* Active Target Waypoint Marker */
+        .target-marker-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            animation: bounce-pin 1.6s ease-in-out infinite;
+        }
+
+        @keyframes bounce-pin {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-6px); }
+        }
+
+        /* Custom Leaflet Controls Offset so HUD doesn't cover them */
+        .leaflet-top.leaflet-left {
+            top: auto;
+            bottom: 110px;
+            left: 12px;
+        }
+
+        /* Smooth Glassmorphism Panels */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+            box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.15), 0 4px 10px -2px rgba(15, 23, 42, 0.08);
+        }
+
+        /* Toast Slide Animation */
+        @keyframes slideDownFade {
+            0% { opacity: 0; transform: translate(-50%, -20px); }
+            15% { opacity: 1; transform: translate(-50%, 0); }
+            85% { opacity: 1; transform: translate(-50%, 0); }
+            100% { opacity: 0; transform: translate(-50%, -20px); }
+        }
+
+        .toast-active {
+            animation: slideDownFade 4s ease forwards;
+        }
+    </style>
+</head>
+<body class="relative select-none">
+
+    <!-- Fullscreen Interactive Map -->
+    <div id="map"></div>
+
+    <!-- Top Status HUD Card -->
+    <header class="fixed top-3 left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:w-full sm:max-w-lg z-20 pointer-events-none">
+        <div class="glass-panel rounded-2xl p-4 pointer-events-auto transition-all duration-300">
+            
+            <!-- Top Row: GPS Mode Badge & Step Progress -->
+            <div class="flex items-center justify-between gap-2 mb-2">
+                <div class="flex items-center gap-2">
+                    <span id="location-mode-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 transition-colors">
+                        <span id="location-mode-dot" class="w-2 h-2 rounded-full bg-blue-600 animate-pulse"></span>
+                        <span id="location-mode-text">Live GPS</span>
+                    </span>
+                    <span id="gps-accuracy-text" class="text-[11px] text-slate-500 font-medium hidden sm:inline">
+                        Chaumont 52000
+                    </span>
+                </div>
+                
+                <div class="text-xs font-bold uppercase tracking-wider text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">
+                    Waypoint <span id="step-current" class="text-blue-600">1</span> of <span id="step-total">5</span>
+                </div>
+            </div>
+
+            <!-- Middle Row: Active Waypoint Info & Live Distance -->
+            <div class="flex items-start justify-between gap-3">
+                <div class="flex-1 min-w-0">
+                    <h1 id="wp-title" class="text-base sm:text-lg font-extrabold text-slate-900 truncate leading-tight">
+                        1. Gare de Chaumont
+                    </h1>
+                    <p id="wp-desc" class="text-xs sm:text-sm text-slate-600 mt-0.5 line-clamp-2 leading-snug">
+                        Historic railway station of Chaumont, gateway to Haute-Marne.
+                    </p>
+                </div>
+
+                <!-- Distance Pill -->
+                <div class="flex-shrink-0 text-right bg-slate-900 text-white px-3 py-2 rounded-xl shadow-sm min-w-[84px]">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Distance</div>
+                    <div id="distance-display" class="text-base sm:text-lg font-extrabold tabular-nums text-emerald-400">
+                        --- m
+                    </div>
+                </div>
+            </div>
+
+            <!-- Progress Bar -->
+            <div class="mt-3">
+                <div class="flex justify-between text-[11px] font-medium text-slate-500 mb-1">
+                    <span>Route Completion</span>
+                    <span id="progress-percent">0%</span>
+                </div>
+                <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                    <div id="progress-bar" class="h-full bg-gradient-to-r from-blue-600 to-emerald-500 rounded-full transition-all duration-500 ease-out" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <!-- GPS Status / Error Banner (if GPS denied or unavailable) -->
+            <div id="gps-banner" class="hidden mt-2.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center justify-between gap-2">
+                <span id="gps-banner-msg">Waiting for GPS signal...</span>
+                <button id="btn-enable-sim-quick" class="font-bold underline text-amber-900 hover:text-amber-700 whitespace-nowrap">
+                    Use Sim Mode
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Celebration Toast Notification -->
+    <div id="toast-notification" class="fixed top-44 left-1/2 -translate-x-1/2 z-30 pointer-events-none hidden">
+        <div class="bg-emerald-600 text-white px-5 py-3 rounded-2xl shadow-xl border border-emerald-400 flex items-center gap-3">
+            <div class="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center flex-shrink-0">
+                <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path>
+                </svg>
+            </div>
+            <div>
+                <div class="text-xs font-bold uppercase tracking-wider text-emerald-100">Waypoint Reached!</div>
+                <div id="toast-message" class="text-sm font-bold">Unlocked next destination</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom Controls & Simulation Panel -->
+    <footer class="fixed bottom-3 left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:w-full sm:max-w-lg z-20 pointer-events-none flex flex-col gap-2">
+        
+        <!-- Simulation Mode Control Drawer (Hidden by default until toggled) -->
+        <div id="sim-panel" class="hidden glass-panel rounded-2xl p-3.5 pointer-events-auto border-purple-300 bg-purple-50/95">
+            <div class="flex items-center justify-between mb-2">
+                <div class="flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-purple-600"></span>
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-purple-900">Simulation / Walk Controls</span>
+                </div>
+                <span class="text-[11px] font-medium text-purple-700">Tap map or use controls</span>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <!-- Step Closer Button -->
+                <button id="btn-step-closer" class="col-span-2 sm:col-span-1 bg-purple-600 hover:bg-purple-700 active:scale-95 text-white font-semibold text-xs py-2.5 px-3 rounded-xl shadow-sm transition flex items-center justify-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"></path>
+                    </svg>
+                    <span>Step 35m Closer</span>
+                </button>
+
+                <!-- Mini D-Pad for directional walking -->
+                <div class="col-span-2 flex items-center justify-between bg-white/80 rounded-xl p-1 border border-purple-200">
+                    <button data-dir="W" class="dpad-btn flex-1 py-1.5 text-xs font-bold text-purple-900 hover:bg-purple-100 rounded-lg active:scale-95 transition" title="Walk West">← W</button>
+                    <button data-dir="N" class="dpad-btn flex-1 py-1.5 text-xs font-bold text-purple-900 hover:bg-purple-100 rounded-lg active:scale-95 transition" title="Walk North">↑ N</button>
+                    <button data-dir="S" class="dpad-btn flex-1 py-1.5 text-xs font-bold text-purple-900 hover:bg-purple-100 rounded-lg active:scale-95 transition" title="Walk South">↓ S</button>
+                    <button data-dir="E" class="dpad-btn flex-1 py-1.5 text-xs font-bold text-purple-900 hover:bg-purple-100 rounded-lg active:scale-95 transition" title="Walk East">E →</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Primary Action Bar -->
+        <div class="glass-panel rounded-2xl p-2 pointer-events-auto flex items-center justify-between gap-2">
+            <!-- Center on User Button -->
+            <button id="btn-center" class="flex-1 bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-semibold text-xs sm:text-sm py-3 px-3 rounded-xl transition flex items-center justify-center gap-1.5 shadow-sm">
+                <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                </svg>
+                <span>Center on Me</span>
+            </button>
+
+            <!-- Toggle Simulation Mode Button -->
+            <button id="btn-toggle-sim" class="flex-1 bg-purple-100 hover:bg-purple-200 active:scale-95 text-purple-900 font-semibold text-xs sm:text-sm py-3 px-3 rounded-xl transition flex items-center justify-center gap-1.5 border border-purple-200">
+                <svg class="w-4 h-4 text-purple-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
+                <span id="btn-sim-label">Sim Mode</span>
+            </button>
+
+            <!-- Reset Route Button -->
+            <button id="btn-reset" class="bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 font-semibold text-xs sm:text-sm py-3 px-3 rounded-xl transition flex items-center justify-center border border-slate-200" title="Reset Route">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                </svg>
+            </button>
+        </div>
+    </footer>
+
+    <!-- Completion Modal -->
+    <div id="completion-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl text-center transform transition-all">
+            <div class="w-20 h-20 mx-auto mb-4 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shadow-inner">
+                <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
+            </div>
+            
+            <span class="inline-block px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold uppercase tracking-wider mb-2">
+                Chaumont 52000 Tour Complete
+            </span>
+            
+            <h2 class="text-2xl font-extrabold text-slate-900 mb-2">
+                Congratulations, Explorer!
+            </h2>
+            
+            <p class="text-sm text-slate-600 mb-6">
+                You have successfully visited all 5 historic landmarks across Chaumont.
+            </p>
+
+            <!-- Stats Grid -->
+            <div class="grid grid-cols-2 gap-3 mb-6">
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
+                    <div class="text-xs font-semibold text-slate-500 uppercase">Waypoints</div>
+                    <div id="stat-waypoints" class="text-xl font-extrabold text-slate-900 mt-0.5">5 / 5</div>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
+                    <div class="text-xs font-semibold text-slate-500 uppercase">Time Taken</div>
+                    <div id="stat-time" class="text-xl font-extrabold text-blue-600 mt-0.5">00:00</div>
+                </div>
+            </div>
+
+            <button id="btn-modal-restart" class="w-full bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold py-3.5 px-6 rounded-2xl shadow-lg shadow-blue-600/30 transition text-sm">
+                Start New Expedition
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Chaumont Geolocation Waypoint Explorer
+         * Pure Vanilla JS + Leaflet.js + Haversine Geofencing
+         */
+
+        // ==========================================
+        // 1. CONFIGURATION & WAYPOINT DATA
+        // ==========================================
+        const CHAUMONT_CENTER = [48.1117, 5.1394];
+        const GEOFENCE_RADIUS_METERS = 50; // 50-meter trigger radius
+
+        // Ordered list of real-world landmarks in Chaumont (52000), France
+        const WAYPOINTS = [
+            {
+                id: 1,
+                name: "1. Gare de Chaumont",
+                description: "Historic 19th-century railway station on the Paris–Mulhouse line.",
+                lat: 48.1095,
+                lng: 5.1342
+            },
+            {
+                id: 2,
+                name: "2. Place de l'Hôtel de Ville",
+                description: "Central civic square featuring Chaumont's neoclassical Town Hall.",
+                lat: 48.1118,
+                lng: 5.1392
+            },
+            {
+                id: 3,
+                name: "3. Basilique Saint-Jean-Baptiste",
+                description: "13th-century Gothic church renowned for its Renaissance Entombment.",
+                lat: 48.1127,
+                lng: 5.1378
+            },
+            {
+                id: 4,
+                name: "4. Donjon des Comtes de Champagne",
+                description: "10th-century medieval keep, the oldest surviving monument in Chaumont.",
+                lat: 48.1135,
+                lng: 5.1364
+            },
+            {
+                id: 5,
+                name: "5. Viaduc de Chaumont",
+                description: "Monumental 1856 three-tier railway viaduct spanning the Suize valley.",
+                lat: 48.1066,
+                lng: 5.1322
+            }
+        ];
+
+        // ==========================================
+        // 2. APPLICATION STATE
+        // ==========================================
+        const state = {
+            currentWaypointIndex: 0,
+            completedWaypoints: [], // Array of waypoint objects completed
+            userPosition: null,     // { lat, lng, accuracy }
+            liveGpsPosition: null,  // Latest real GPS fix
+            simPosition: { lat: 48.1088, lng: 5.1332 }, // Starts ~100m SW of Gare de Chaumont for easy testing
+            isSimMode: false,
+            isCompleted: false,
+            startTime: Date.now(),
+            watchId: null,
+            autoFollowUser: true
+        };
+
+        // Leaflet Layer References
+        let map;
+        let userMarker = null;
+        let activeTargetMarker = null;
+        let activeGeofenceCircle = null;
+        let completedMarkersLayer = null;
+        let routePolyline = null;
+        let guideLineToTarget = null;
+
+        // ==========================================
+        // 3. MATH & GEOLOCATION UTILITIES
+        // ==========================================
+
+        /**
+         * Calculates the great-circle distance between two points on Earth using the Haversine formula.
+         * @param {number} lat1 - Latitude of point 1 in decimal degrees
+         * @param {number} lon1 - Longitude of point 1 in decimal degrees
+         * @param {number} lat2 - Latitude of point 2 in decimal degrees
+         * @param {number} lon2 - Longitude of point 2 in decimal degrees
+         * @returns {number} Distance in meters
+         */
+        function calculateHaversineDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371e3; // Earth's mean radius in meters
+            const toRad = (deg) => (deg * Math.PI) / 180;
+
+            const φ1 = toRad(lat1);
+            const φ2 = toRad(lat2);
+            const Δφ = toRad(lat2 - lat1);
+            const Δλ = toRad(lon2 - lon1);
+
+            const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
+                      Math.cos(φ1) * Math.cos(φ2) *
+                      Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+            return R * c;
+        }
+
+        /**
+         * Formats distance cleanly in meters or kilometers
+         */
+        function formatDistance(meters) {
+            if (meters === null || isNaN(meters)) return "--- m";
+            if (meters < 1000) {
+                return `${Math.round(meters)} m`;
+            }
+            return `${(meters / 1000).toFixed(2)} km`;
+        }
+
+        /**
+         * Formats elapsed time in MM:SS
+         */
+        function formatDuration(ms) {
+            const totalSeconds = Math.floor(ms / 1000);
+            const minutes = Math.floor(totalSeconds / 60);
+            const seconds = totalSeconds % 60;
+            return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+        }
+
+        // ==========================================
+        // 4. SOUND EFFECTS (TONE.JS)
+        // ==========================================
+        function playChime(type = "waypoint") {
+            try {
+                if (typeof Tone === "undefined") return;
+                if (Tone.context.state !== "running") {
+                    Tone.start();
+                }
+                const synth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: "triangle" },
+                    envelope: { attack: 0.02, decay: 0.2, sustain: 0.1, release: 0.6 }
+                }).toDestination();
+
+                const now = Tone.now();
+                if (type === "waypoint") {
+                    synth.triggerAttackRelease("C5", "8n", now);
+                    synth.triggerAttackRelease("E5", "8n", now + 0.12);
+                    synth.triggerAttackRelease("G5", "4n", now + 0.24);
+                } else if (type === "complete") {
+                    synth.triggerAttackRelease("C5", "8n", now);
+                    synth.triggerAttackRelease("E5", "8n", now + 0.1);
+                    synth.triggerAttackRelease("G5", "8n", now + 0.2);
+                    synth.triggerAttackRelease("C6", "2n", now + 0.32);
+                }
+            } catch (e) {
+                // Ignore audio errors if browser blocks autoplay
+            }
+        }
+
+        // ==========================================
+        // 5. MAP INITIALIZATION & CUSTOM ICONS
+        // ==========================================
+        function initMap() {
+            map = L.map('map', {
+                center: CHAUMONT_CENTER,
+                zoom: 16,
+                zoomControl: true
+            });
+
+            // OpenStreetMap Standard Tile Layer
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '&copy; OpenStreetMap contributors'
+            }).addTo(map);
+
+            // Layer group for completed waypoint pins
+            completedMarkersLayer = L.layerGroup().addTo(map);
+
+            // Completed path polyline
+            routePolyline = L.polyline([], {
+                color: '#10b981', // Emerald green
+                weight: 5,
+                opacity: 0.85,
+                lineJoin: 'round'
+            }).addTo(map);
+
+            // Dashed guideline from user to active waypoint
+            guideLineToTarget = L.polyline([], {
+                color: '#3b82f6',
+                weight: 2.5,
+                dashArray: '6, 8',
+                opacity: 0.7
+            }).addTo(map);
+
+            // Allow clicking anywhere on the map when Simulation Mode is enabled
+            map.on('click', (e) => {
+                if (state.isSimMode && !state.isCompleted) {
+                    setSimulatedPosition(e.latlng.lat, e.latlng.lng);
+                }
+            });
+
+            // Render initial first waypoint
+            renderActiveWaypoint();
+            updateHUD();
+        }
+
+        /**
+         * Creates custom Leaflet DivIcon for the user's position
+         */
+        function createUserIcon(isSim) {
+            const simClass = isSim ? 'sim-mode' : '';
+            return L.divIcon({
+                className: '',
+                iconSize: [24, 24],
+                iconAnchor: [12, 12],
+                html: `
+                    <div class="user-marker-container">
+                        <div class="user-marker-pulse ${simClass}"></div>
+                        <div class="user-marker-dot ${simClass}"></div>
+                    </div>
+                `
+            });
+        }
+
+        /**
+         * Creates custom Leaflet DivIcon for the active target waypoint
+         */
+        function createTargetIcon(number) {
+            return L.divIcon({
+                className: '',
+                iconSize: [40, 48],
+                iconAnchor: [20, 46],
+                html: `
+                    <div class="target-marker-wrapper">
+                        <div class="w-9 h-9 rounded-full bg-rose-600 border-2 border-white shadow-lg flex items-center justify-center text-white font-extrabold text-sm">
+                            ${number}
+                        </div>
+                        <div class="w-0 h-0 border-l-[7px] border-l-transparent border-r-[7px] border-r-transparent border-t-[9px] border-t-rose-600 -mt-0.5"></div>
+                    </div>
+                `
+            });
+        }
+
+        /**
+         * Creates custom Leaflet DivIcon for completed waypoints
+         */
+        function createCompletedIcon() {
+            return L.divIcon({
+                className: '',
+                iconSize: [30, 30],
+                iconAnchor: [15, 15],
+                html: `
+                    <div class="w-7 h-7 rounded-full bg-emerald-500 border-2 border-white shadow-md flex items-center justify-center text-white">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path>
+                        </svg>
+                    </div>
+                `
+            });
+        }
+
+        // ==========================================
+        // 6. WAYPOINT PROGRESSION & GEOFENCING
+        // ==========================================
+
+        /**
+         * Renders only the current active waypoint and its 50m radius circle on the map
+         */
+        function renderActiveWaypoint() {
+            // Remove existing active target markers if present
+            if (activeTargetMarker) {
+                map.removeLayer(activeTargetMarker);
+                activeTargetMarker = null;
+            }
+            if (activeGeofenceCircle) {
+                map.removeLayer(activeGeofenceCircle);
+                activeGeofenceCircle = null;
+            }
+
+            if (state.isCompleted || state.currentWaypointIndex >= WAYPOINTS.length) {
+                guideLineToTarget.setLatLngs([]);
+                return;
+            }
+
+            const wp = WAYPOINTS[state.currentWaypointIndex];
+
+            // 50-meter radius geofence circle
+            activeGeofenceCircle = L.circle([wp.lat, wp.lng], {
+                radius: GEOFENCE_RADIUS_METERS,
+                color: '#e11d48',
+                weight: 2,
+                dashArray: '6, 6',
+                fillColor: '#f43f5e',
+                fillOpacity: 0.14
+            }).addTo(map);
+
+            // Animated target pin
+            activeTargetMarker = L.marker([wp.lat, wp.lng], {
+                icon: createTargetIcon(wp.id)
+            }).addTo(map);
+
+            activeTargetMarker.bindPopup(`
+                <div class="font-sans">
+                    <div class="font-bold text-slate-900 text-sm">${wp.name}</div>
+                    <div class="text-xs text-slate-600 mt-1">${wp.description}</div>
+                    <div class="text-[11px] font-semibold text-rose-600 mt-1.5">Enter 50m radius to unlock</div>
+                </div>
+            `);
+        }
+
+        /**
+         * Updates the user's marker on the map and checks proximity to the active waypoint
+         */
+        function handlePositionUpdate(lat, lng, accuracy = null) {
+            state.userPosition = { lat, lng, accuracy };
+
+            // Create or update user marker
+            if (!userMarker) {
+                userMarker = L.marker([lat, lng], {
+                    icon: createUserIcon(state.isSimMode),
+                    zIndexOffset: 1000
+                }).addTo(map);
+            } else {
+                userMarker.setLatLng([lat, lng]);
+                userMarker.setIcon(createUserIcon(state.isSimMode));
+            }
+
+            if (state.autoFollowUser) {
+                map.panTo([lat, lng], { animate: true, duration: 0.5 });
+            }
+
+            if (state.isCompleted) {
+                updateHUD(0);
+                return;
+            }
+
+            const targetWp = WAYPOINTS[state.currentWaypointIndex];
+            const distance = calculateHaversineDistance(lat, lng, targetWp.lat, targetWp.lng);
+
+            // Update dashed line from user to target
+            guideLineToTarget.setLatLngs([
+                [lat, lng],
+                [targetWp.lat, targetWp.lng]
+            ]);
+
+            updateHUD(distance);
+
+            // Check 50-meter geofence threshold
+            if (distance <= GEOFENCE_RADIUS_METERS) {
+                completeCurrentWaypoint();
+            }
+        }
+
+        /**
+         * Marks the current waypoint as reached and advances to the next one
+         */
+        function completeCurrentWaypoint() {
+            const reachedWp = WAYPOINTS[state.currentWaypointIndex];
+            state.completedWaypoints.push(reachedWp);
+
+            // Add permanent green checkmark marker for completed waypoint
+            const doneMarker = L.marker([reachedWp.lat, reachedWp.lng], {
+                icon: createCompletedIcon()
+            }).addTo(completedMarkersLayer);
+
+            doneMarker.bindPopup(`<strong>Completed:</strong> ${reachedWp.name}`);
+
+            // Update green path polyline connecting completed waypoints
+            const completedCoords = state.completedWaypoints.map(wp => [wp.lat, wp.lng]);
+            routePolyline.setLatLngs(completedCoords);
+
+            // Advance index
+            state.currentWaypointIndex++;
+
+            if (state.currentWaypointIndex < WAYPOINTS.length) {
+                const nextWp = WAYPOINTS[state.currentWaypointIndex];
+                playChime("waypoint");
+                showToast(`Reached ${reachedWp.name}! Next: ${nextWp.name}`);
+                renderActiveWaypoint();
+
+                // Recalculate distance immediately to new target
+                if (state.userPosition) {
+                    const newDist = calculateHaversineDistance(
+                        state.userPosition.lat,
+                        state.userPosition.lng,
+                        nextWp.lat,
+                        nextWp.lng
+                    );
+                    guideLineToTarget.setLatLngs([
+                        [state.userPosition.lat, state.userPosition.lng],
+                        [nextWp.lat, nextWp.lng]
+                    ]);
+                    updateHUD(newDist);
+                }
+            } else {
+                // All waypoints completed!
+                state.isCompleted = true;
+                playChime("complete");
+                renderActiveWaypoint(); // Clears active target
+                updateHUD(0);
+                showCompletionModal();
+            }
+        }
+
+        // ==========================================
+        // 7. LIVE GPS & SIMULATION MODE HANDLERS
+        // ==========================================
+
+        /**
+         * Starts continuous high-accuracy GPS tracking
+         */
+        function startLiveGpsTracking() {
+            if (!("geolocation" in navigator)) {
+                showGpsBanner("Geolocation is not supported by your browser.");
+                return;
+            }
+
+            showGpsBanner("Acquiring high-accuracy GPS signal...");
+
+            state.watchId = navigator.geolocation.watchPosition(
+                (position) => {
+                    const { latitude, longitude, accuracy } = position.coords;
+                    state.liveGpsPosition = { lat: latitude, lng: longitude, accuracy };
+
+                    // Hide GPS warning banner once fix is obtained
+                    document.getElementById('gps-banner').classList.add('hidden');
+                    document.getElementById('gps-accuracy-text').textContent = `±${Math.round(accuracy)}m accuracy`;
+
+                    // Only apply live GPS coordinates if not currently in Simulation Mode
+                    if (!state.isSimMode) {
+                        handlePositionUpdate(latitude, longitude, accuracy);
+                    }
+                },
+                (error) => {
+                    let msg = "GPS signal unavailable.";
+                    if (error.code === error.PERMISSION_DENIED) {
+                        msg = "GPS permission denied. Enable Simulation Mode to test.";
+                    } else if (error.code === error.POSITION_UNAVAILABLE) {
+                        msg = "Location unavailable. Try Simulation Mode.";
+                    } else if (error.code === error.TIMEOUT) {
+                        msg = "GPS timeout. Try Simulation Mode.";
+                    }
+                    if (!state.isSimMode) {
+                        showGpsBanner(msg);
+                    }
+                },
+                {
+                    enableHighAccuracy: true,
+                    maximumAge: 2000,
+                    timeout: 10000
+                }
+            );
+        }
+
+        function showGpsBanner(message) {
+            const banner = document.getElementById('gps-banner');
+            const msgEl = document.getElementById('gps-banner-msg');
+            msgEl.textContent = message;
+            banner.classList.remove('hidden');
+        }
+
+        /**
+         * Toggles between Live GPS and Simulation / Walk Mode
+         */
+        function toggleSimulationMode(forceState = null) {
+            state.isSimMode = forceState !== null ? forceState : !state.isSimMode;
+
+            const badge = document.getElementById('location-mode-badge');
+            const dot = document.getElementById('location-mode-dot');
+            const text = document.getElementById('location-mode-text');
+            const simPanel = document.getElementById('sim-panel');
+            const simBtnLabel = document.getElementById('btn-sim-label');
+            const gpsBanner = document.getElementById('gps-banner');
+
+            if (state.isSimMode) {
+                // Switch UI to Simulation Mode
+                badge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800 transition-colors";
+                dot.className = "w-2 h-2 rounded-full bg-purple-600";
+                text.textContent = "Simulated Location";
+                simPanel.classList.remove('hidden');
+                simBtnLabel.textContent = "Exit Sim";
+                gpsBanner.classList.add('hidden');
+
+                // If user has a real GPS fix inside Chaumont (< 10km away), start sim from there; otherwise use Chaumont preset
+                if (state.liveGpsPosition) {
+                    const distFromChaumont = calculateHaversineDistance(
+                        state.liveGpsPosition.lat,
+                        state.liveGpsPosition.lng,
+                        CHAUMONT_CENTER[0],
+                        CHAUMONT_CENTER[1]
+                    );
+                    if (distFromChaumont < 10000) {
+                        state.simPosition = {
+                            lat: state.liveGpsPosition.lat,
+                            lng: state.liveGpsPosition.lng
+                        };
+                    }
+                }
+
+                setSimulatedPosition(state.simPosition.lat, state.simPosition.lng);
+                map.setView([state.simPosition.lat, state.simPosition.lng], 17);
+            } else {
+                // Switch UI back to Live GPS Mode
+                badge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 transition-colors";
+                dot.className = "w-2 h-2 rounded-full bg-blue-600 animate-pulse";
+                text.textContent = "Live GPS";
+                simPanel.classList.add('hidden');
+                simBtnLabel.textContent = "Sim Mode";
+
+                if (state.liveGpsPosition) {
+                    handlePositionUpdate(
+                        state.liveGpsPosition.lat,
+                        state.liveGpsPosition.lng,
+                        state.liveGpsPosition.accuracy
+                    );
+                    map.setView([state.liveGpsPosition.lat, state.liveGpsPosition.lng], 16);
+                } else {
+                    showGpsBanner("Waiting for live GPS signal...");
+                }
+            }
+        }
+
+        /**
+         * Updates simulated coordinates and evaluates geofence
+         */
+        function setSimulatedPosition(lat, lng) {
+            state.simPosition = { lat, lng };
+            handlePositionUpdate(lat, lng, 5);
+        }
+
+        /**
+         * Moves the simulated user 35 meters closer along the bearing toward the active waypoint
+         */
+        function stepCloserToTarget() {
+            if (!state.isSimMode || state.isCompleted) return;
+
+            const target = WAYPOINTS[state.currentWaypointIndex];
+            const current = state.simPosition;
+            const totalDist = calculateHaversineDistance(current.lat, current.lng, target.lat, target.lng);
+
+            if (totalDist <= 35) {
+                // Step directly inside the target center
+                setSimulatedPosition(target.lat, target.lng);
+                return;
+            }
+
+            const fraction = 35 / totalDist;
+            const newLat = current.lat + (target.lat - current.lat) * fraction;
+            const newLng = current.lng + (target.lng - current.lng) * fraction;
+
+            setSimulatedPosition(newLat, newLng);
+        }
+
+        /**
+         * Moves simulated user ~25 meters in a cardinal direction (N, S, E, W)
+         */
+        function moveSimulatedDirection(dir) {
+            if (!state.isSimMode || state.isCompleted) return;
+
+            const stepLat = 0.00022; // ~24.5 meters at 48°N
+            const stepLng = 0.00033; // ~24.5 meters at 48°N
+
+            let { lat, lng } = state.simPosition;
+            if (dir === 'N') lat += stepLat;
+            if (dir === 'S') lat -= stepLat;
+            if (dir === 'E') lng += stepLng;
+            if (dir === 'W') lng -= stepLng;
+
+            setSimulatedPosition(lat, lng);
+        }
+
+        // ==========================================
+        // 8. UI UPDATES, TOASTS & RESET
+        // ==========================================
+
+        function updateHUD(distanceMeters = null) {
+            const total = WAYPOINTS.length;
+            const completedCount = state.completedWaypoints.length;
+            const percent = Math.round((completedCount / total) * 100);
+
+            document.getElementById('step-total').textContent = total;
+            document.getElementById('progress-percent').textContent = `${percent}%`;
+            document.getElementById('progress-bar').style.width = `${percent}%`;
+
+            if (state.isCompleted) {
+                document.getElementById('step-current').textContent = total;
+                document.getElementById('wp-title').textContent = "All Waypoints Reached!";
+                document.getElementById('wp-desc').textContent = "You have explored all landmarks in Chaumont (52000).";
+                document.getElementById('distance-display').textContent = "0 m";
+                return;
+            }
+
+            const wp = WAYPOINTS[state.currentWaypointIndex];
+            document.getElementById('step-current').textContent = state.currentWaypointIndex + 1;
+            document.getElementById('wp-title').textContent = wp.name;
+            document.getElementById('wp-desc').textContent = wp.description;
+
+            const distEl = document.getElementById('distance-display');
+            distEl.textContent = formatDistance(distanceMeters);
+
+            // Color-code distance readout based on proximity
+            if (distanceMeters !== null && distanceMeters <= 100) {
+                distEl.className = "text-base sm:text-lg font-extrabold tabular-nums text-emerald-400";
+            } else if (distanceMeters !== null && distanceMeters <= 300) {
+                distEl.className = "text-base sm:text-lg font-extrabold tabular-nums text-amber-300";
+            } else {
+                distEl.className = "text-base sm:text-lg font-extrabold tabular-nums text-white";
+            }
+        }
+
+        let toastTimeout = null;
+        function showToast(message) {
+            const toast = document.getElementById('toast-notification');
+            const msgEl = document.getElementById('toast-message');
+            msgEl.textContent = message;
+
+            toast.classList.remove('hidden', 'toast-active');
+            void toast.offsetWidth; // Force reflow to restart animation
+            toast.classList.add('toast-active');
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 4000);
+        }
+
+        function showCompletionModal() {
+            const elapsed = Date.now() - state.startTime;
+            document.getElementById('stat-waypoints').textContent = `${WAYPOINTS.length} / ${WAYPOINTS.length}`;
+            document.getElementById('stat-time').textContent = formatDuration(elapsed);
+
+            const modal = document.getElementById('completion-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function resetRoute() {
+            state.currentWaypointIndex = 0;
+            state.completedWaypoints = [];
+            state.isCompleted = false;
+            state.startTime = Date.now();
+            state.simPosition = { lat: 48.1088, lng: 5.1332 };
+
+            // Clear completed pins & green polyline
+            completedMarkersLayer.clearLayers();
+            routePolyline.setLatLngs([]);
+
+            // Hide modal
+            const modal = document.getElementById('completion-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+
+            // Re-render first waypoint
+            renderActiveWaypoint();
+
+            if (state.isSimMode) {
+                setSimulatedPosition(state.simPosition.lat, state.simPosition.lng);
+                map.setView([state.simPosition.lat, state.simPosition.lng], 16);
+            } else if (state.liveGpsPosition) {
+                handlePositionUpdate(
+                    state.liveGpsPosition.lat,
+                    state.liveGpsPosition.lng,
+                    state.liveGpsPosition.accuracy
+                );
+            } else {
+                map.setView(CHAUMONT_CENTER, 16);
+                updateHUD(null);
+            }
+        }
+
+        // ==========================================
+        // 9. EVENT LISTENERS & BOOTSTRAP
+        // ==========================================
+        window.addEventListener('DOMContentLoaded', () => {
+            initMap();
+            startLiveGpsTracking();
+
+            // Center on User button
+            document.getElementById('btn-center').addEventListener('click', () => {
+                state.autoFollowUser = true;
+                if (state.userPosition) {
+                    map.setView([state.userPosition.lat, state.userPosition.lng], 17, { animate: true });
+                } else {
+                    map.setView(CHAUMONT_CENTER, 16, { animate: true });
+                }
+            });
+
+            // Disable auto-follow when user manually drags map
+            map.on('dragstart', () => {
+                state.autoFollowUser = false;
+            });
+
+            // Toggle Simulation Mode button
+            document.getElementById('btn-toggle-sim').addEventListener('click', () => {
+                toggleSimulationMode();
+            });
+
+            // Quick Simulation Mode link in GPS warning banner
+            document.getElementById('btn-enable-sim-quick').addEventListener('click', () => {
+                toggleSimulationMode(true);
+            });
+
+            // Step 35m Closer button
+            document.getElementById('btn-step-closer').addEventListener('click', () => {
+                stepCloserToTarget();
+            });
+
+            // D-Pad buttons
+            document.querySelectorAll('.dpad-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const dir = btn.getAttribute('data-dir');
+                    moveSimulatedDirection(dir);
+                });
+            });
+
+            // Reset Route buttons
+            document.getElementById('btn-reset').addEventListener('click', resetRoute);
+            document.getElementById('btn-modal-restart').addEventListener('click', resetRoute);
+        });
+    </script>
+</body>
+</html>

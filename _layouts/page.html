@@ -4,6 +4,11 @@ layout: default
 
     {% assign pageRoot = site.baseurl | append: "/balades/" | append: page.slug | append: "/"  %}
 
+    <script>
+      // racine des fichiers spécifiques à cette balade
+      const pageRoot = "{{ pageRoot }}";
+    </script>
+
     <!-- Présentation de la Commune -->
     <section class="hero-commune">
       <h1>{{ page.title }} - {{ page.departement }}</h1>
@@ -89,16 +94,9 @@ swFiles.push('{{ pageRoot }}/audio/{{ etape.audio }}');
     {% endfor %}
 
 <!-- Script OpenStreetMap (Leaflet JS) -->
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
 <script src="{{ "/assets/scripts.js" | relative_url }}"></script>
 
 <script>
-      // fonctionnement hors ligne
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('{{ pageRoot }}sw.js')
-          .then(reg => console.log('Parcours disponible hors-ligne !'))
-          .catch(err => console.log('Erreur Service Worker', err));
-      });
-    }
+
 </script>

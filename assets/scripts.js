@@ -1,36 +1,58 @@
+// Envelopper les scripts dans cet écouteur garantit
+// que le HTML, les CSS et le JS sont totalement chargés
+document.addEventListener('DOMContentLoaded', () => {
 
-    const map = L.map('map').setView([lat, lon], originalZoom);
+  // initalisation de la map
+  initMap();
 
-    // Fond de carte OpenStreetMap
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: maximumZoom,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-    }).addTo(map);
+  // 1. Déclencher la géolocalisation
+  requestGeoloc();
 
-    // Ajout des marqueurs des étapes
-    etapes.forEach(etape => {
-      const customIcon = L.divIcon({
-        className: 'custom-leaflet-marker',
-        html: `<div style="background-color:#2e5a44; color:white; font-weight:bold; border-radius:50%; width:28px; height:28px; display:flex; align-items:center; justify-content:center; border:2px solid white; box-shadow:0 2px 5px rgba(0,0,0,0.3); font-size:12px;">${etape.number}</div>`,
-        iconSize: [28, 28],
-        iconAnchor: [14, 14]
+  // 2. Enregistrer le Service Worker
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register(pageRoot + '/sw.js')
+      .then(reg => console.log('Service Worker actif !'))
+      .catch(err => console.log('Erreur SW', err));
+  }
+});
+
+
+    let map = null;
+
+    function initMap(){
+      map = L.map('map').setView([lat, lon], originalZoom);
+      // Fond de carte OpenStreetMap
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: maximumZoom,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+      }).addTo(map);
+
+      // Ajout des marqueurs des étapes
+      etapes.forEach(etape => {
+        const customIcon = L.divIcon({
+          className: 'custom-leaflet-marker',
+          html: `<div style="background-color:#2e5a44; color:white; font-weight:bold; border-radius:50%; width:28px; height:28px; display:flex; align-items:center; justify-content:center; border:2px solid white; box-shadow:0 2px 5px rgba(0,0,0,0.3); font-size:12px;">${etape.number}</div>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+
+        const popupContent = `
+          <div style="text-align: center; font-family: sans-serif;">
+            <strong>Étape ${etape.number}</strong><br>
+            ${etape.title}<br>
+            <a href="#${etape.id}" class="map-popup-link">Écouter &amp; Visualiser &rarr;</a>
+          </div>
+        `;
+
+        L.marker([etape.lat, etape.lng], { icon: customIcon })
+          .addTo(map)
+          .bindPopup(popupContent);
       });
+    }
 
-      const popupContent = `
-        <div style="text-align: center; font-family: sans-serif;">
-          <strong>Étape ${etape.number}</strong><br>
-          ${etape.title}<br>
-          <a href="#${etape.id}" class="map-popup-link">Écouter &amp; Visualiser &rarr;</a>
-        </div>
-      `;
-
-      L.marker([etape.lat, etape.lng], { icon: customIcon })
-        .addTo(map)
-        .bindPopup(popupContent);
-    });
 
     // ==========================================
-    // 5. GÉOLOCALISATION DE L'UTILISATEUR
+    // GÉOLOCALISATION DE L'UTILISATEUR
     // ==========================================
     let userMarker = null;
     const geolocAlert = document.getElementById('geolocAlert');
@@ -79,9 +101,6 @@
     function showGeolocAlert() {
       geolocAlert.style.display = 'flex';
     }
-
-    // Lancement au chargement
-    requestGeoloc();
 
     // Bouton pour relancer la demande d'autorisation de géolocalisation
     retryGeolocBtn.addEventListener('click', () => {
