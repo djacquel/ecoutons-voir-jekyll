@@ -1,0 +1,1238 @@
+---
+permalink: /cwe3.html
+layout: null
+---
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Chasse au Trésor – Chaumont (52000)</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --primary: #1d4ed8;
+      --primary-dark: #1e40af;
+      --success: #16a34a;
+      --warning: #d97706;
+      --danger: #dc2626;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --radius: 14px;
+      --nav-height: 58px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100%;
+    }
+
+    /* Sticky Top Tabs */
+    .top-nav {
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      display: flex;
+      height: var(--nav-height);
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    }
+
+    .nav-tab {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-decoration: none;
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.95rem;
+      border-bottom: 3px solid transparent;
+      transition: color 0.15s, border-color 0.15s, background 0.15s;
+    }
+
+    .nav-tab:hover { background: #f8fafc; }
+    .nav-tab.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+      background: #eff6ff;
+    }
+
+    /* Views */
+    .view {
+      display: none;
+      min-height: calc(100vh - var(--nav-height));
+    }
+    .view.active { display: block; }
+
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 16px 16px 96px;
+    }
+
+    /* Cards & Progress */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+    }
+
+    .card h1 {
+      margin: 0 0 8px;
+      font-size: 1.45rem;
+    }
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 1.15rem;
+    }
+    .muted { color: var(--muted); font-size: 0.92rem; line-height: 1.5; }
+
+    .progress-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.9rem;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 10px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--primary), var(--success));
+      border-radius: 999px;
+      transition: width 0.35s ease;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: none;
+      border-radius: 10px;
+      padding: 11px 16px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: transform 0.08s, opacity 0.15s, background 0.15s;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-secondary { background: #e2e8f0; color: var(--text); }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-block { width: 100%; }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+    .badge-done { background: #dcfce7; color: #166534; }
+    .badge-active { background: #dbeafe; color: #1e40af; }
+    .badge-locked { background: #f1f5f9; color: #64748b; }
+
+    /* Stage List & Accordion */
+    .stage-item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
+    .stage-item.active-stage { border-color: var(--primary); }
+    .stage-item.completed-stage { border-color: #86efac; }
+
+    .stage-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 16px;
+    }
+
+    .stage-title-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .stage-title {
+      font-weight: 700;
+      font-size: 1rem;
+    }
+    .stage-meta {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .accordion-toggle {
+      width: 100%;
+      background: #f0fdf4;
+      border: none;
+      border-top: 1px solid #bbf7d0;
+      padding: 11px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #166534;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+
+    .accordion-body {
+      display: none;
+      padding: 16px;
+      border-top: 1px solid var(--border);
+      background: #fff;
+    }
+    .accordion-body.open { display: block; }
+
+    .stage-svg-wrap {
+      border-radius: 10px;
+      overflow: hidden;
+      margin: 12px 0;
+      border: 1px solid var(--border);
+    }
+
+    .video-wrap {
+      position: relative;
+      width: 100%;
+      padding-top: 56.25%; /* 16:9 */
+      margin: 14px 0;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #0f172a;
+      border: 1px solid var(--border);
+    }
+    .video-wrap iframe {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+
+    .audio-controls {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+
+    /* Map View */
+    #view-carte {
+      position: relative;
+      height: calc(100vh - var(--nav-height));
+      min-height: 460px;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    .map-hud {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      max-width: 440px;
+      z-index: 500;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(6px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.14);
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .hud-target {
+      font-weight: 700;
+      font-size: 0.98rem;
+    }
+    .hud-distance {
+      font-weight: 800;
+      color: var(--primary);
+      font-size: 0.95rem;
+      white-space: nowrap;
+    }
+
+    /* Simulation Controls */
+    .sim-panel {
+      position: absolute;
+      left: 12px;
+      bottom: 18px;
+      z-index: 500;
+      background: rgba(15, 23, 42, 0.92);
+      color: #fff;
+      border-radius: 12px;
+      padding: 10px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+    }
+    .sim-panel.visible { display: flex; }
+    .sim-dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 38px);
+      gap: 4px;
+      justify-content: center;
+    }
+    .sim-btn {
+      background: #334155;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      height: 34px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .sim-btn:hover { background: #475569; }
+    .sim-step-btn {
+      background: var(--success);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Settings FAB */
+    .fab-settings {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 1200;
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      border: none;
+      background: var(--text);
+      color: #fff;
+      font-size: 1.4rem;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.28);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 1500;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      background: var(--card);
+      width: 100%;
+      max-width: 440px;
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.25);
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .modal-header h3 { margin: 0; font-size: 1.15rem; }
+    .setting-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+    }
+    .confirm-box {
+      display: none;
+      margin-top: 10px;
+      padding: 12px;
+      border-radius: 10px;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+    }
+    .confirm-box.open { display: block; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      top: calc(var(--nav-height) + 14px);
+      left: 50%;
+      transform: translateX(-50%) translateY(-16px);
+      z-index: 2000;
+      background: #0f172a;
+      color: #fff;
+      padding: 12px 18px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s, transform 0.25s;
+      max-width: 90vw;
+      text-align: center;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Navigation par ancres URL -->
+  <nav class="top-nav" aria-label="Navigation principale">
+    <a href="#accueil" class="nav-tab" data-tab="accueil">🏠 Accueil</a>
+    <a href="#etapes" class="nav-tab" data-tab="etapes">📜 Étapes</a>
+    <a href="#carte" class="nav-tab" data-tab="carte">🗺️ Carte</a>
+  </nav>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- VUE ACCUEIL -->
+  <section id="view-accueil" class="view">
+    <div class="container">
+      <div class="card">
+        <h1>Chasse au Trésor – Chaumont (52000)</h1>
+        <p class="muted">
+          Explorez le patrimoine de Chaumont étape par étape. Approchez-vous à moins de
+          <strong>50 mètres</strong> de chaque étape pour débloquer sa fiche complète
+          (description historique, illustration, audio et vidéo YouTube).
+          Votre progression est enregistrée automatiquement dans ce navigateur.
+        </p>
+
+        <div style="margin: 18px 0;">
+          <div class="progress-header">
+            <span id="home-progress-text">0 / 5 étapes terminées</span>
+            <span id="home-progress-pct">0 %</span>
+          </div>
+          <div class="progress-track">
+            <div id="home-progress-bar" class="progress-fill"></div>
+          </div>
+        </div>
+
+        <p id="home-next-stage" style="font-weight: 600; margin: 12px 0 18px;"></p>
+
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <a href="#carte" class="btn btn-primary">Ouvrir la carte</a>
+          <a href="#etapes" class="btn btn-secondary">Voir les étapes</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Statut GPS</h2>
+        <p id="home-gps-status" class="muted">En attente de localisation…</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- VUE ÉTAPES -->
+  <section id="view-etapes" class="view">
+    <div class="container">
+      <div class="card">
+        <div class="progress-header">
+          <span id="stages-progress-text">0 / 5 étapes terminées</span>
+          <span id="stages-progress-pct">0 %</span>
+        </div>
+        <div class="progress-track">
+          <div id="stages-progress-bar" class="progress-fill"></div>
+        </div>
+      </div>
+
+      <div id="stages-list"></div>
+    </div>
+  </section>
+
+  <!-- VUE CARTE -->
+  <section id="view-carte" class="view">
+    <div class="map-hud">
+      <div class="hud-top">
+        <span id="hud-target-title" class="hud-target">Chargement…</span>
+        <span id="hud-distance" class="hud-distance">--</span>
+      </div>
+      <div class="progress-header" style="margin-bottom: 5px; font-size: 0.8rem;">
+        <span id="hud-progress-text">0 / 5 étapes terminées</span>
+        <span id="hud-progress-pct">0 %</span>
+      </div>
+      <div class="progress-track" style="height: 7px;">
+        <div id="hud-progress-bar" class="progress-fill"></div>
+      </div>
+    </div>
+
+    <div id="map"></div>
+
+    <!-- Panneau Mode Simulation -->
+    <div id="sim-panel" class="sim-panel" aria-label="Contrôles de simulation">
+      <div style="font-size: 0.78rem; font-weight: 700; text-align: center; color: #cbd5e1;">
+        MODE SIMULATION (touchez la carte)
+      </div>
+      <div class="sim-dpad">
+        <div></div>
+        <button class="sim-btn" onclick="moveSim(0.00035, 0)" aria-label="Nord">N</button>
+        <div></div>
+        <button class="sim-btn" onclick="moveSim(0, -0.0005)" aria-label="Ouest">O</button>
+        <button class="sim-btn" onclick="moveSim(-0.00035, 0)" aria-label="Sud">S</button>
+        <button class="sim-btn" onclick="moveSim(0, 0.0005)" aria-label="Est">E</button>
+      </div>
+      <button class="sim-step-btn" onclick="stepCloserToTarget()">Avancer de 35 m vers la cible</button>
+    </div>
+  </section>
+
+  <!-- Bouton Paramètres (bas droite) -->
+  <button id="btn-open-settings" class="fab-settings" aria-label="Ouvrir les paramètres" title="Paramètres">⚙️</button>
+
+  <!-- Fenêtre Paramètres -->
+  <div id="settings-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="settings-title">Paramètres</h3>
+        <button id="btn-close-settings" class="btn btn-secondary" style="padding: 6px 12px;">Fermer</button>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <strong>Mode Simulation</strong>
+          <div class="muted" style="font-size: 0.82rem;">Tester le parcours sans bouger</div>
+        </div>
+        <input type="checkbox" id="toggle-sim" style="width: 22px; height: 22px;" />
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <strong>Effets sonores</strong>
+          <div class="muted" style="font-size: 0.82rem;">Carillon à l'arrivée d'une étape</div>
+        </div>
+        <input type="checkbox" id="toggle-sound" checked style="width: 22px; height: 22px;" />
+      </div>
+
+      <div class="setting-row" style="flex-direction: column; align-items: stretch; border-bottom: none;">
+        <div>
+          <strong>Partie enregistrée</strong>
+          <div id="saved-summary" class="muted" style="font-size: 0.85rem; margin-top: 4px;"></div>
+        </div>
+        <div style="display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap;">
+          <button id="btn-copy-progress" class="btn btn-secondary" style="flex: 1;">Copier la sauvegarde</button>
+          <button id="btn-request-reset" class="btn btn-danger" style="flex: 1;">Effacer la partie</button>
+        </div>
+        <div id="confirm-reset-box" class="confirm-box">
+          <p style="margin: 0 0 10px; font-size: 0.88rem; color: #991b1b;">
+            Voulez-vous vraiment supprimer toute votre progression enregistrée ?
+          </p>
+          <div style="display: flex; gap: 8px;">
+            <button id="btn-confirm-reset" class="btn btn-danger" style="flex: 1;">Oui, effacer</button>
+            <button id="btn-cancel-reset" class="btn btn-secondary" style="flex: 1;">Annuler</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const STORAGE_KEY = "chaumont_scavenger_hunt_v1";
+    const RADIUS_METERS = 50;
+    const DEFAULT_START = { lat: 48.11015, lng: 5.13475 };
+
+    // Remplacez les youtubeId par les identifiants de vos vidéos Chaumont préférées
+    const STAGES = [
+      {
+        id: 1,
+        title: "Gare de Chaumont",
+        lat: 48.11015,
+        lng: 5.13475,
+        description: "Inaugurée au XIXe siècle, la gare de Chaumont a profondément transformé le développement économique de la ville et son ouverture vers Paris et l'est de la France.",
+        youtubeId: "dQw4w9WgXcQ",
+        color: "#2563eb"
+      },
+      {
+        id: 2,
+        title: "Place de l'Hôtel de Ville",
+        lat: 48.11172,
+        lng: 5.13878,
+        description: "Cœur civique de la cité, la place accueille l'Hôtel de Ville de style classique édifié à la fin du XVIIIe siècle et constitue le point de rencontre privilégié des Chaumontais.",
+        youtubeId: "dQw4w9WgXcQ",
+        color: "#0284c7"
+      },
+      {
+        id: 3,
+        title: "Basilique Saint-Jean-Baptiste",
+        lat: 48.11358,
+        lng: 5.13948,
+        description: "Joyau gothique et Renaissance, la basilique conserve une célèbre Mise au Tombeau du XVe siècle ainsi qu'un grand orgue classé parmi les plus beaux de la région.",
+        youtubeId: "dQw4w9WgXcQ",
+        color: "#7c3aed"
+      },
+      {
+        id: 4,
+        title: "Donjon des Comtes de Champagne",
+        lat: 48.11285,
+        lng: 5.13702,
+        description: "Vestige majeur de l'ancien château fort médiéval, ce donjon carré domine la vallée de la Suize et témoigne du rôle stratégique de Chaumont à l'époque des comtes de Champagne.",
+        youtubeId: "dQw4w9WgXcQ",
+        color: "#b45309"
+      },
+      {
+        id: 5,
+        title: "Viaduc de Chaumont",
+        lat: 48.10665,
+        lng: 5.12822,
+        description: "Chef-d'œuvre d'ingénierie inauguré en 1856, ce viaduc long de 600 mètres et haut de 52 mètres enjambe la vallée de la Suize sur 50 arches majestueuses.",
+        youtubeId: "dQw4w9WgXcQ",
+        color: "#15803d"
+      }
+    ];
+
+    const VALID_TABS = ["accueil", "etapes", "carte"];
+
+    let state = {
+      currentIndex: 0,
+      completedIds: [],
+      simMode: false,
+      soundEnabled: true,
+      userPos: { lat: DEFAULT_START.lat, lng: DEFAULT_START.lng },
+      lastUpdated: null
+    };
+
+    let map = null;
+    let userMarker = null;
+    let targetMarker = null;
+    let targetCircle = null;
+    let guideline = null;
+    let completedMarkers = [];
+    let routeLine = null;
+    let watchId = null;
+
+    /* Persistence */
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (typeof parsed.currentIndex === "number") state.currentIndex = parsed.currentIndex;
+        if (Array.isArray(parsed.completedIds)) state.completedIds = parsed.completedIds;
+        if (typeof parsed.simMode === "boolean") state.simMode = parsed.simMode;
+        if (typeof parsed.soundEnabled === "boolean") state.soundEnabled = parsed.soundEnabled;
+        if (parsed.userPos && typeof parsed.userPos.lat === "number") state.userPos = parsed.userPos;
+        if (parsed.lastUpdated) state.lastUpdated = parsed.lastUpdated;
+      } catch (e) {
+        console.warn("Impossible de charger la sauvegarde :", e);
+      }
+    }
+
+    function saveState() {
+      state.lastUpdated = new Date().toISOString();
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn("Impossible d'enregistrer la sauvegarde :", e);
+      }
+    }
+
+    /* Math & formatting */
+    function haversineDistance(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function formatDistance(meters) {
+      if (meters == null || isNaN(meters)) return "--";
+      if (meters >= 1000) return (meters / 1000).toFixed(2).replace(".", ",") + " km";
+      return Math.round(meters) + " m";
+    }
+
+    function getCompletedCount() {
+      return state.completedIds.length;
+    }
+
+    function getCurrentTarget() {
+      if (state.currentIndex >= STAGES.length) return null;
+      return STAGES[state.currentIndex];
+    }
+
+    function getDistanceToTarget() {
+      const target = getCurrentTarget();
+      if (!target || !state.userPos) return null;
+      return haversineDistance(state.userPos.lat, state.userPos.lng, target.lat, target.lng);
+    }
+
+    /* Audio & notifications */
+    function showToast(message) {
+      const el = document.getElementById("toast");
+      el.textContent = message;
+      el.classList.add("show");
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => el.classList.remove("show"), 3200);
+    }
+
+    function playUnlockChime() {
+      if (!state.soundEnabled) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const notes = [523.25, 659.25, 783.99];
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.001, ctx.currentTime + i * 0.12);
+          gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + i * 0.12 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.12 + 0.35);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + i * 0.12);
+          osc.stop(ctx.currentTime + i * 0.12 + 0.36);
+        });
+      } catch (e) {
+        /* ignore audio restrictions */
+      }
+    }
+
+    function speakText(text) {
+      if (!("speechSynthesis" in window)) {
+        showToast("La synthèse vocale n'est pas disponible sur ce navigateur.");
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = "fr-FR";
+      utter.rate = 0.96;
+      window.speechSynthesis.speak(utter);
+    }
+
+    function stopAudio() {
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    }
+
+    /* Inline SVG illustration */
+    function buildStageSvg(stage) {
+      return `
+        <svg viewBox="0 0 600 180" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Illustration de ${stage.title}">
+          <defs>
+            <linearGradient id="bg-${stage.id}" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="${stage.color}" stop-opacity="0.92"/>
+              <stop offset="100%" stop-color="#0f172a" stop-opacity="0.95"/>
+            </linearGradient>
+          </defs>
+          <rect width="600" height="180" fill="url(#bg-${stage.id})"/>
+          <circle cx="520" cy="44" r="24" fill="#fff" fill-opacity="0.16"/>
+          <path d="M0 148 Q150 112 300 142 T600 130 L600 180 L0 180 Z" fill="#fff" fill-opacity="0.12"/>
+          <text x="28" y="64" fill="#dbeafe" font-family="sans-serif" font-size="14" font-weight="700">CHAUMONT • ÉTAPE ${stage.id}</text>
+          <text x="28" y="102" fill="#ffffff" font-family="sans-serif" font-size="26" font-weight="800">${stage.title}</text>
+          <text x="28" y="132" fill="#e2e8f0" font-family="sans-serif" font-size="14">Étape débloquée — fiche historique &amp; vidéo</text>
+        </svg>
+      `;
+    }
+
+    /* Accordion builder (with YouTube embed) */
+    function buildAccordionElement(stage) {
+      const wrap = document.createElement("div");
+
+      const toggleBtn = document.createElement("button");
+      toggleBtn.className = "accordion-toggle";
+      toggleBtn.innerHTML = `<span>Découvrir l'histoire, l'audio et la vidéo</span><span>▼</span>`;
+
+      const body = document.createElement("div");
+      body.className = "accordion-body";
+
+      const desc = document.createElement("p");
+      desc.className = "muted";
+      desc.style.marginTop = "0";
+      desc.textContent = stage.description;
+
+      const svgWrap = document.createElement("div");
+      svgWrap.className = "stage-svg-wrap";
+      svgWrap.innerHTML = buildStageSvg(stage);
+
+      const videoWrap = document.createElement("div");
+      videoWrap.className = "video-wrap";
+      videoWrap.innerHTML = `
+        <iframe
+          src="https://www.youtube.com/embed/${encodeURIComponent(stage.youtubeId)}?rel=0"
+          title="Vidéo YouTube – ${stage.title}"
+          loading="lazy"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          referrerpolicy="strict-origin-when-cross-origin"
+          allowfullscreen>
+        </iframe>
+      `;
+
+      const audioRow = document.createElement("div");
+      audioRow.className = "audio-controls";
+
+      const playBtn = document.createElement("button");
+      playBtn.className = "btn btn-primary";
+      playBtn.textContent = "🔊 Écouter le guide audio";
+      playBtn.addEventListener("click", () => speakText(`${stage.title}. ${stage.description}`));
+
+      const stopBtn = document.createElement("button");
+      stopBtn.className = "btn btn-secondary";
+      stopBtn.textContent = "⏹️ Arrêter";
+      stopBtn.addEventListener("click", stopAudio);
+
+      audioRow.appendChild(playBtn);
+      audioRow.appendChild(stopBtn);
+
+      body.appendChild(desc);
+      body.appendChild(svgWrap);
+      body.appendChild(videoWrap);
+      body.appendChild(audioRow);
+
+      toggleBtn.addEventListener("click", () => {
+        const isOpen = body.classList.toggle("open");
+        toggleBtn.querySelector("span:last-child").textContent = isOpen ? "▲" : "▼";
+      });
+
+      wrap.appendChild(toggleBtn);
+      wrap.appendChild(body);
+      return wrap;
+    }
+
+    /* Renderers & unified UI sync */
+    function renderStageList() {
+      const container = document.getElementById("stages-list");
+      container.innerHTML = "";
+      const dist = getDistanceToTarget();
+
+      STAGES.forEach((stage, idx) => {
+        const isCompleted = state.completedIds.includes(stage.id);
+        const isActive = !isCompleted && idx === state.currentIndex;
+
+        const item = document.createElement("div");
+        item.className = "stage-item" + (isCompleted ? " completed-stage" : isActive ? " active-stage" : "");
+
+        const head = document.createElement("div");
+        head.className = "stage-head";
+
+        const titleWrap = document.createElement("div");
+        titleWrap.className = "stage-title-wrap";
+
+        const title = document.createElement("div");
+        title.className = "stage-title";
+        title.textContent = isCompleted || isActive ? `${stage.id}. ${stage.title}` : `${stage.id}. Étape verrouillée`;
+
+        const meta = document.createElement("div");
+        meta.className = "stage-meta";
+        if (isCompleted) {
+          meta.textContent = "Étape atteinte et débloquée";
+        } else if (isActive) {
+          meta.textContent = `Cible actuelle • Distance : ${formatDistance(dist)}`;
+        } else {
+          meta.textContent = "Atteignez l'étape précédente pour révéler le lieu";
+        }
+
+        titleWrap.appendChild(title);
+        titleWrap.appendChild(meta);
+
+        const badge = document.createElement("span");
+        badge.className = "badge " + (isCompleted ? "badge-done" : isActive ? "badge-active" : "badge-locked");
+        badge.textContent = isCompleted ? "Terminée" : isActive ? "En cours" : "Verrouillée";
+
+        head.appendChild(titleWrap);
+        head.appendChild(badge);
+        item.appendChild(head);
+
+        if (isCompleted) {
+          item.appendChild(buildAccordionElement(stage));
+        }
+
+        container.appendChild(item);
+      });
+    }
+
+    function updateAllProgressAndDistanceUI() {
+      const done = getCompletedCount();
+      const total = STAGES.length;
+      const pct = Math.round((done / total) * 100);
+      const text = `${done} / ${total} étapes terminées`;
+      const target = getCurrentTarget();
+      const dist = getDistanceToTarget();
+
+      // Home
+      document.getElementById("home-progress-text").textContent = text;
+      document.getElementById("home-progress-pct").textContent = `${pct} %`;
+      document.getElementById("home-progress-bar").style.width = `${pct}%`;
+      document.getElementById("home-next-stage").textContent = target
+        ? `Prochaine étape : ${target.title} (${formatDistance(dist)})`
+        : "Bravo ! Vous avez terminé les 5 étapes de Chaumont.";
+
+      // Stages header
+      document.getElementById("stages-progress-text").textContent = text;
+      document.getElementById("stages-progress-pct").textContent = `${pct} %`;
+      document.getElementById("stages-progress-bar").style.width = `${pct}%`;
+
+      // Map HUD
+      document.getElementById("hud-progress-text").textContent = text;
+      document.getElementById("hud-progress-pct").textContent = `${pct} %`;
+      document.getElementById("hud-progress-bar").style.width = `${pct}%`;
+      document.getElementById("hud-target-title").textContent = target
+        ? `Prochaine étape : ${target.title}`
+        : "Parcours terminé !";
+      document.getElementById("hud-distance").textContent = target ? formatDistance(dist) : "✔";
+
+      // Saved summary in Settings
+      const savedEl = document.getElementById("saved-summary");
+      if (savedEl) {
+        savedEl.textContent = state.lastUpdated
+          ? `${text} (${pct} %) • Dernière sauvegarde : ${new Date(state.lastUpdated).toLocaleString("fr-FR")}`
+          : "Aucune progression enregistrée pour le moment.";
+      }
+
+      renderStageList();
+    }
+
+    /* Map */
+    function initMap() {
+      if (map) return;
+      map = L.map("map").setView([state.userPos.lat, state.userPos.lng], 15);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "&copy; OpenStreetMap"
+      }).addTo(map);
+
+      map.on("click", (e) => {
+        if (!state.simMode) return;
+        updatePosition(e.latlng.lat, e.latlng.lng);
+      });
+
+      syncMapLayers();
+    }
+
+    function syncMapLayers() {
+      if (!map) return;
+
+      // User marker
+      if (!userMarker) {
+        userMarker = L.circleMarker([state.userPos.lat, state.userPos.lng], {
+          radius: 9,
+          color: "#ffffff",
+          weight: 3,
+          fillColor: "#2563eb",
+          fillOpacity: 1
+        }).addTo(map).bindPopup("Votre position");
+      } else {
+        userMarker.setLatLng([state.userPos.lat, state.userPos.lng]);
+      }
+
+      // Clear old completed markers
+      completedMarkers.forEach((m) => map.removeLayer(m));
+      completedMarkers = [];
+      const doneCoords = [];
+      STAGES.forEach((stage) => {
+        if (state.completedIds.includes(stage.id)) {
+          doneCoords.push([stage.lat, stage.lng]);
+          const m = L.circleMarker([stage.lat, stage.lng], {
+            radius: 8,
+            color: "#14532d",
+            weight: 2,
+            fillColor: "#16a34a",
+            fillOpacity: 0.95
+          }).addTo(map).bindPopup(`✔ ${stage.title}`);
+          completedMarkers.push(m);
+        }
+      });
+
+      if (routeLine) {
+        map.removeLayer(routeLine);
+        routeLine = null;
+      }
+      if (doneCoords.length > 1) {
+        routeLine = L.polyline(doneCoords, { color: "#16a34a", weight: 4, opacity: 0.85 }).addTo(map);
+      }
+
+      // Target marker, 50m circle & dashed guideline
+      const target = getCurrentTarget();
+      if (target) {
+        if (!targetMarker) {
+          targetMarker = L.marker([target.lat, target.lng]).addTo(map);
+        } else {
+          targetMarker.setLatLng([target.lat, target.lng]);
+        }
+        targetMarker.bindPopup(`Prochaine étape : ${target.title}`);
+
+        if (!targetCircle) {
+          targetCircle = L.circle([target.lat, target.lng], {
+            radius: RADIUS_METERS,
+            color: "#dc2626",
+            weight: 2,
+            dashArray: "6 6",
+            fillColor: "#ef4444",
+            fillOpacity: 0.12
+          }).addTo(map);
+        } else {
+          targetCircle.setLatLng([target.lat, target.lng]);
+        }
+
+        if (!guideline) {
+          guideline = L.polyline(
+            [[state.userPos.lat, state.userPos.lng], [target.lat, target.lng]],
+            { color: "#1d4ed8", weight: 3, dashArray: "8 8", opacity: 0.85 }
+          ).addTo(map);
+        } else {
+          guideline.setLatLngs([[state.userPos.lat, state.userPos.lng], [target.lat, target.lng]]);
+        }
+      } else {
+        if (targetMarker) { map.removeLayer(targetMarker); targetMarker = null; }
+        if (targetCircle) { map.removeLayer(targetCircle); targetCircle = null; }
+        if (guideline) { map.removeLayer(guideline); guideline = null; }
+      }
+    }
+
+    /* Core game logic */
+    function completeCurrentWaypoint() {
+      const target = getCurrentTarget();
+      if (!target) return;
+      if (!state.completedIds.includes(target.id)) {
+        state.completedIds.push(target.id);
+      }
+      state.currentIndex += 1;
+      saveState();
+      playUnlockChime();
+      showToast(`🎉 Étape atteinte : ${target.title} !`);
+      syncMapLayers();
+      updateAllProgressAndDistanceUI();
+    }
+
+    function updatePosition(lat, lng) {
+      state.userPos = { lat, lng };
+      saveState();
+      syncMapLayers();
+
+      const dist = getDistanceToTarget();
+      if (dist !== null && dist <= RADIUS_METERS) {
+        completeCurrentWaypoint();
+      } else {
+        updateAllProgressAndDistanceUI();
+      }
+    }
+
+    /* Geolocation */
+    function startGps() {
+      const statusEl = document.getElementById("home-gps-status");
+      if (!navigator.geolocation) {
+        statusEl.textContent = "La géolocalisation n'est pas prise en charge par ce navigateur. Activez le Mode Simulation dans les paramètres.";
+        return;
+      }
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          if (state.simMode) return;
+          statusEl.textContent = `GPS actif (précision ±${Math.round(pos.coords.accuracy)} m).`;
+          updatePosition(pos.coords.latitude, pos.coords.longitude);
+        },
+        () => {
+          statusEl.textContent = "Signal GPS indisponible ou refusé. Vous pouvez utiliser le Mode Simulation dans les paramètres.";
+        },
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+      );
+    }
+
+    /* Simulation helpers */
+    window.moveSim = function (dLat, dLng) {
+      if (!state.simMode) return;
+      const nextLat = state.userPos.lat + dLat;
+      const nextLng = state.userPos.lng + dLng;
+      updatePosition(nextLat, nextLng);
+      if (map) map.panTo([nextLat, nextLng]);
+    };
+
+    window.stepCloserToTarget = function () {
+      if (!state.simMode) return;
+      const target = getCurrentTarget();
+      if (!target) {
+        showToast("Toutes les étapes sont déjà terminées !");
+        return;
+      }
+      const dist = getDistanceToTarget();
+      if (dist <= 35) {
+        updatePosition(target.lat, target.lng);
+        if (map) map.panTo([target.lat, target.lng]);
+        return;
+      }
+      const ratio = 35 / dist;
+      const nextLat = state.userPos.lat + (target.lat - state.userPos.lat) * ratio;
+      const nextLng = state.userPos.lng + (target.lng - state.userPos.lng) * ratio;
+      updatePosition(nextLat, nextLng);
+      if (map) map.panTo([nextLat, nextLng]);
+    };
+
+    /* URL Anchor Tab Routing */
+    function getTabFromHash() {
+      const hash = window.location.hash.replace("#", "").toLowerCase();
+      return VALID_TABS.includes(hash) ? hash : "accueil";
+    }
+
+    function switchTab(tabName, updateHash = true) {
+      const safeTab = VALID_TABS.includes(tabName) ? tabName : "accueil";
+
+      document.querySelectorAll(".nav-tab").forEach((link) => {
+        link.classList.toggle("active", link.dataset.tab === safeTab);
+      });
+      document.querySelectorAll(".view").forEach((view) => {
+        view.classList.toggle("active", view.id === `view-${safeTab}`);
+      });
+
+      if (updateHash && window.location.hash !== `#${safeTab}`) {
+        history.replaceState(null, "", `#${safeTab}`);
+      }
+
+      if (safeTab === "carte") {
+        initMap();
+        setTimeout(() => {
+          map.invalidateSize();
+          syncMapLayers();
+        }, 60);
+      }
+
+      updateAllProgressAndDistanceUI();
+    }
+
+    /* Reset & Settings */
+    function resetProgress() {
+      stopAudio();
+      state.currentIndex = 0;
+      state.completedIds = [];
+      state.userPos = { lat: DEFAULT_START.lat, lng: DEFAULT_START.lng };
+      saveState();
+      syncMapLayers();
+      if (map) map.setView([state.userPos.lat, state.userPos.lng], 15);
+      updateAllProgressAndDistanceUI();
+      showToast("Progression effacée.");
+    }
+
+    function initEvents() {
+      // Hash routing
+      window.addEventListener("hashchange", () => switchTab(getTabFromHash(), false));
+      document.querySelectorAll(".nav-tab").forEach((link) => {
+        link.addEventListener("click", (e) => {
+          e.preventDefault();
+          switchTab(link.dataset.tab, true);
+        });
+      });
+
+      // Settings modal
+      const modal = document.getElementById("settings-modal");
+      const toggleSim = document.getElementById("toggle-sim");
+      const toggleSound = document.getElementById("toggle-sound");
+      const simPanel = document.getElementById("sim-panel");
+      const confirmBox = document.getElementById("confirm-reset-box");
+
+      toggleSim.checked = state.simMode;
+      toggleSound.checked = state.soundEnabled;
+      simPanel.classList.toggle("visible", state.simMode);
+
+      document.getElementById("btn-open-settings").addEventListener("click", () => {
+        confirmBox.classList.remove("open");
+        updateAllProgressAndDistanceUI();
+        modal.classList.add("open");
+      });
+      document.getElementById("btn-close-settings").addEventListener("click", () => {
+        modal.classList.remove("open");
+      });
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) modal.classList.remove("open");
+      });
+
+      toggleSim.addEventListener("change", () => {
+        state.simMode = toggleSim.checked;
+        simPanel.classList.toggle("visible", state.simMode);
+        saveState();
+        showToast(state.simMode ? "Mode Simulation activé." : "Mode Simulation désactivé.");
+      });
+
+      toggleSound.addEventListener("change", () => {
+        state.soundEnabled = toggleSound.checked;
+        saveState();
+      });
+
+      document.getElementById("btn-copy-progress").addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(JSON.stringify(state, null, 2));
+          showToast("Sauvegarde copiée dans le presse-papiers.");
+        } catch {
+          showToast("Impossible de copier automatiquement.");
+        }
+      });
+
+      document.getElementById("btn-request-reset").addEventListener("click", () => {
+        confirmBox.classList.add("open");
+      });
+      document.getElementById("btn-cancel-reset").addEventListener("click", () => {
+        confirmBox.classList.remove("open");
+      });
+      document.getElementById("btn-confirm-reset").addEventListener("click", () => {
+        confirmBox.classList.remove("open");
+        resetProgress();
+        modal.classList.remove("open");
+      });
+    }
+
+    /* Boot */
+    loadState();
+    initEvents();
+    switchTab(getTabFromHash(), true);
+    startGps();
+  </script>
+</body>
+</html>
